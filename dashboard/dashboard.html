@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StudyGuard — Professional Dashboard</title>
+  
+  <!-- Chart.js -->
+  <script src="chart.umd.min.js"></script>
+  <!-- Chart.js Matrix Plugin for Heatmap -->
+  <script src="libs/chartjs-chart-matrix.min.js"></script>
+  <!-- GSAP for Animations -->
+  <script src="libs/gsap.min.js"></script>
+  <!-- jsPDF for PDF Export -->
+  <script src="libs/jspdf.umd.min.js"></script>
+  <!-- html2canvas for Chart Snapshots -->
+  <script src="libs/html2canvas.min.js"></script>
+  
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+    /* ═══════════════════════════════════════════════════════════
+       DESIGN SYSTEM - GLASSMORPHISM & MODERN VARIABLES
+       ═══════════════════════════════════════════════════════════ */
+    
+    * { 
+      margin: 0; 
+      padding: 0; 
+      box-sizing: border-box; 
+    }
+    
+    :root {
+      /* Dark Theme - Glassmorphism */
+      --bg-primary: #0a0e1a;
+      --bg-secondary: #0f1419;
+      --bg-tertiary: #141922;
+      
+      /* Glass Effect */
+      --glass-bg: rgba(15, 20, 35, 0.7);
+      --glass-border: rgba(255, 255, 255, 0.08);
+      --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+      --glass-shadow-hover: 0 12px 40px 0 rgba(0, 0, 0, 0.5);
+      
+      /* Accent Colors - Enhanced */
+      --accent-primary: #6366f1;
+      --accent-secondary: #22d3ee;
+      --accent-gradient: linear-gradient(135deg, #6366f1 0%, #22d3ee 100%);
+      --accent-glow: rgba(99, 102, 241, 0.3);
+      
+      /* Status Colors */
+      --success: #10b981;
+      --success-glow: rgba(16, 185, 129, 0.3);
+      --warning: #f59e0b;
+      --warning-glow: rgba(245, 158, 11, 0.3);
+      --danger: #ef4444;
+      --danger-glow: rgba(239, 68, 68, 0.3);
+      --info: #3b82f6;
+      
+      /* Text */
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      
+      /* UI Elements */
+      --border-subtle: rgba(255, 255, 255, 0.05);
+      --hover-bg: rgba(255, 255, 255, 0.03);
+      
+      /* Spacing */
+      --spacing-xs: 4px;
+      --spacing-sm: 8px;
+      --spacing-md: 16px;
+      --spacing-lg: 24px;
+      --spacing-xl: 32px;
+      
+      /* Radius */
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+    }
+
+    /* Light Theme */
+    :root[data-theme="light"] {
+      --bg-primary: #f8fafc;
+      --bg-secondary: #ffffff;
+      --bg-tertiary: #f1f5f9;
+      
+      --glass-bg: rgba(255, 255, 255, 0.7);
+      --glass-border: rgba(0, 0, 0, 0.08);
+      --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.1);
+      --glass-shadow-hover: 0 12px 40px 0 rgba(0, 0, 0, 0.15);
+      
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #94a3b8;
+      
+      --border-subtle: rgba(0, 0, 0, 0.06);
+      --hover-bg: rgba(0, 0, 0, 0.02);
+      
+      --accent-glow: rgba(99, 102, 241, 0.2);
+      --success-glow: rgba(16, 185, 129, 0.2);
+      --warning-glow: rgba(245, 158, 11, 0.2);
+      --danger-glow: rgba(239, 68, 68, 0.2);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       BASE STYLES
+       ═══════════════════════════════════════════════════════════ */
+    
+    html, body { 
+      height: 100%; 
+      background: var(--bg-primary);
+      color: var(--text-primary); 
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      overflow: hidden;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { 
+      background: var(--glass-border); 
+      border-radius: 4px; 
+      transition: background 0.2s;
+    }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.15); }
+
+    /* ═══════════════════════════════════════════════════════════
+       LAYOUT - GRID SYSTEM
+       ═══════════════════════════════════════════════════════════ */
+    
+    .app { 
+      display: grid; 
+      grid-template-columns: 280px 1fr; 
+      grid-template-rows: 64px 1fr; 
+      height: 100vh; 
+      gap: 0;
+      position: relative;
+    }
+
+    /* Background Gradient Overlay */
+    .app::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: 
+        radial-gradient(circle at 20% 30%, var(--accent-glow) 0%, transparent 50%),
+        radial-gradient(circle at 80% 70%, rgba(34, 211, 238, 0.15) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       TOPBAR - GLASS EFFECT
+       ═══════════════════════════════════════════════════════════ */
+    
+    .topbar {
+      grid-column: 1 / -1;
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-bottom: 1px solid var(--glass-border);
+      display: flex; 
+      align-items: center; 
+      gap: var(--spacing-md);
+      padding: 0 var(--spacing-lg);
+      position: relative;
+      z-index: 100;
+      box-shadow: 0 2px 20px rgba(0, 0, 0, 0.1);
+    }
+
+    .logo { 
+      width: 40px; 
+      height: 40px; 
+      background: var(--accent-gradient);
+      border-radius: var(--radius-md); 
+      display: flex; 
+      align-items: center; 
+      justify-content: center; 
+      font-size: 20px;
+      box-shadow: 0 4px 12px var(--accent-glow);
+      transition: transform 0.3s ease;
+    }
+    
+    .logo:hover {
+      transform: scale(1.05) rotate(5deg);
+    }
+
+    .brand { 
+      font-weight: 700; 
+      font-size: 18px; 
+      letter-spacing: -0.5px;
+    }
+    
+    .brand span { 
+      background: var(--accent-gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .topbar-right { 
+      margin-left: auto; 
+      display: flex; 
+      align-items: center; 
+      gap: var(--spacing-md); 
+    }
+
+    .theme-toggle {
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      color: var(--accent-primary);
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.3s ease;
+    }
+    
+    .theme-toggle:hover {
+      background: var(--hover-bg);
+      border-color: var(--accent-primary);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px var(--accent-glow);
+    }
+
+    .live-badge { 
+      display: flex; 
+      align-items: center; 
+      gap: 8px; 
+      font-size: 11px; 
+      color: var(--success); 
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 6px 12px;
+      background: rgba(16, 185, 129, 0.1);
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+
+    .dot { 
+      width: 8px; 
+      height: 8px; 
+      border-radius: 50%; 
+      background: var(--success);
+      box-shadow: 0 0 10px var(--success-glow);
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+    
+    @keyframes pulse { 
+      0%, 100% { opacity: 1; transform: scale(1); } 
+      50% { opacity: 0.6; transform: scale(0.95); } 
+    }
+
+    .backend-status { 
+      font-size: 11px; 
+      padding: 6px 12px; 
+      border-radius: var(--radius-sm);
+      border: 1px solid;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      transition: all 0.3s ease;
+    }
+    
+    .backend-online { 
+      color: var(--success); 
+      border-color: var(--success); 
+      background: rgba(16, 185, 129, 0.1);
+      box-shadow: 0 0 15px var(--success-glow);
+    }
+    
+    .backend-offline { 
+      color: var(--warning); 
+      border-color: var(--warning); 
+      background: rgba(245, 158, 11, 0.1);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       SIDEBAR - ENHANCED GLASS
+       ═══════════════════════════════════════════════════════════ */
+    
+    .sidebar {
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px) saturate(180%);
+      -webkit-backdrop-filter: blur(20px) saturate(180%);
+      border-right: 1px solid var(--glass-border);
+      padding: var(--spacing-lg) 0;
+      overflow-y: auto;
+      position: relative;
+      z-index: 50;
+    }
+
+    /* DLS Card - Premium Glass */
+    .dls-card {
+      margin: 0 var(--spacing-md) var(--spacing-lg);
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      padding: var(--spacing-lg);
+      text-align: center;
+      box-shadow: var(--glass-shadow);
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .dls-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--accent-gradient);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .dls-card:hover::before {
+      opacity: 1;
+    }
+
+    .dls-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--glass-shadow-hover);
+      border-color: rgba(99, 102, 241, 0.3);
+    }
+
+    .dls-label { 
+      font-size: 10px; 
+      color: var(--text-muted); 
+      text-transform: uppercase; 
+      letter-spacing: 1.5px; 
+      margin-bottom: 12px;
+      font-weight: 700;
+    }
+
+    .dls-ring-wrapper { 
+      position: relative; 
+      width: 140px; 
+      height: 80px; 
+      margin: 0 auto 10px; 
+    }
+
+    .dls-ring-wrapper canvas { 
+      width: 140px !important; 
+      height: 80px !important; 
+    }
+
+    .dls-number {
+      position: absolute; 
+      bottom: 0; 
+      left: 50%; 
+      transform: translateX(-50%);
+      font-family: 'JetBrains Mono', monospace; 
+      font-size: 28px; 
+      font-weight: 700;
+      letter-spacing: -1px;
+      text-shadow: 0 2px 10px currentColor;
+    }
+
+    .tier-chip {
+      display: inline-block; 
+      font-size: 11px; 
+      font-weight: 700;
+      padding: 4px 12px; 
+      border-radius: 20px; 
+      margin-top: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      transition: transform 0.3s ease;
+    }
+
+    .tier-chip:hover {
+      transform: scale(1.05);
+    }
+
+    .tier-0 { background: rgba(16, 185, 129, 0.2); color: var(--success); border: 1px solid var(--success); }
+    .tier-1 { background: rgba(245, 158, 11, 0.2); color: var(--warning); border: 1px solid var(--warning); }
+    .tier-2 { background: rgba(251, 146, 60, 0.2); color: #fb923c; border: 1px solid #fb923c; }
+    .tier-3 { background: rgba(239, 68, 68, 0.2); color: var(--danger); border: 1px solid var(--danger); }
+
+    /* Navigation */
+    .nav-section { 
+      padding: 0 var(--spacing-md); 
+      margin-bottom: var(--spacing-lg); 
+    }
+
+    .nav-label { 
+      font-size: 10px; 
+      color: var(--text-muted); 
+      text-transform: uppercase; 
+      letter-spacing: 1.5px; 
+      padding: 0 var(--spacing-sm); 
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+
+    .nav-item {
+      display: flex; 
+      align-items: center; 
+      gap: 12px;
+      padding: 10px 14px; 
+      border-radius: var(--radius-md);
+      font-size: 13px; 
+      font-weight: 500; 
+      color: var(--text-secondary);
+      cursor: pointer; 
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      margin-bottom: 3px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .nav-item::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--accent-gradient);
+      transform: scaleY(0);
+      transition: transform 0.3s ease;
+    }
+
+    .nav-item:hover { 
+      background: var(--hover-bg); 
+      color: var(--text-primary);
+      transform: translateX(2px);
+    }
+
+    .nav-item.active {
+      background: rgba(99, 102, 241, 0.15);
+      color: var(--accent-primary);
+      font-weight: 600;
+    }
+
+    .nav-item.active::before {
+      transform: scaleY(1);
+    }
+
+    .nav-icon { 
+      font-size: 16px; 
+      width: 22px; 
+      text-align: center; 
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       MAIN CONTENT AREA
+       ═══════════════════════════════════════════════════════════ */
+    
+    .main { 
+      overflow-y: auto; 
+      padding: var(--spacing-xl);
+      position: relative;
+      z-index: 1;
+      scroll-behavior: smooth;
+    }
+
+    .section-title { 
+      font-size: 24px; 
+      font-weight: 700; 
+      margin-bottom: var(--spacing-lg);
+      letter-spacing: -0.5px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .section-title::before {
+      content: '';
+      width: 4px;
+      height: 28px;
+      background: var(--accent-gradient);
+      border-radius: 2px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       METRIC CARDS - ENHANCED GLASS
+       ═══════════════════════════════════════════════════════════ */
+    
+    .metrics-row { 
+      display: grid; 
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); 
+      gap: var(--spacing-md); 
+      margin-bottom: var(--spacing-xl);
+    }
+
+    .metric-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      padding: var(--spacing-lg);
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: var(--glass-shadow);
+      position: relative;
+      overflow: hidden;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .metric-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 100px;
+      height: 100px;
+      background: var(--accent-gradient);
+      opacity: 0.05;
+      border-radius: 50%;
+      transform: translate(50%, -50%);
+      transition: transform 0.6s ease;
+    }
+
+    .metric-card:hover::after {
+      transform: translate(30%, -30%) scale(1.5);
+    }
+
+    .metric-card:hover {
+      transform: translateY(-4px);
+      box-shadow: var(--glass-shadow-hover);
+      border-color: rgba(99, 102, 241, 0.3);
+    }
+
+    .metric-card .label { 
+      font-size: 10px; 
+      color: var(--text-muted); 
+      text-transform: uppercase; 
+      letter-spacing: 1px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .metric-card .value { 
+      font-family: 'JetBrains Mono', monospace; 
+      font-size: 32px; 
+      font-weight: 700; 
+      background: var(--accent-gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      margin: 8px 0;
+      line-height: 1;
+      letter-spacing: -1px;
+    }
+
+    .metric-card .sub { 
+      font-size: 11px; 
+      color: var(--text-muted); 
+      margin-top: 4px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       CHART CARDS - PREMIUM GLASS
+       ═══════════════════════════════════════════════════════════ */
+    
+    .charts-row { 
+      display: grid; 
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); 
+      gap: var(--spacing-lg); 
+      margin-bottom: var(--spacing-xl);
+    }
+
+    .chart-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-xl);
+      padding: var(--spacing-lg);
+      box-shadow: var(--glass-shadow);
+      transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+      overflow: hidden;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .chart-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--accent-gradient);
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    .chart-card:hover::before {
+      opacity: 1;
+    }
+
+    .chart-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--glass-shadow-hover);
+      border-color: rgba(99, 102, 241, 0.2);
+    }
+
+    .chart-card h3 { 
+      font-size: 12px; 
+      color: var(--text-secondary); 
+      margin-bottom: var(--spacing-md);
+      text-transform: uppercase; 
+      letter-spacing: 1px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chart-card h3::before {
+      content: '';
+      width: 3px;
+      height: 12px;
+      background: var(--accent-gradient);
+      border-radius: 2px;
+    }
+
+    /* Chart Container */
+    .chart-container {
+      position: relative;
+      height: 200px;
+      margin-top: var(--spacing-md);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       BUTTONS - MODERN DESIGN
+       ═══════════════════════════════════════════════════════════ */
+    
+    .btn-row {
+      display: flex;
+      gap: var(--spacing-md);
+      flex-wrap: wrap;
+      margin-top: var(--spacing-xl);
+    }
+
+    .btn {
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      color: var(--text-primary);
+      padding: 10px 20px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.1);
+      transform: translate(-50%, -50%);
+      transition: width 0.6s, height 0.6s;
+    }
+
+    .btn:hover::before {
+      width: 300px;
+      height: 300px;
+    }
+
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .btn.primary {
+      background: var(--accent-gradient);
+      border: none;
+      color: white;
+      box-shadow: 0 4px 15px var(--accent-glow);
+    }
+
+    .btn.primary:hover {
+      box-shadow: 0 8px 25px var(--accent-glow);
+    }
+
+    .btn.danger {
+      background: rgba(239, 68, 68, 0.1);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .btn.danger:hover {
+      background: rgba(239, 68, 68, 0.2);
+      box-shadow: 0 8px 20px var(--danger-glow);
+    }
+
+    .metric-btn {
+      padding: 6px 12px;
+      font-size: 11px;
+      border-radius: var(--radius-sm);
+    }
+
+    .metric-btn.active {
+      background: var(--accent-gradient);
+      color: white;
+      border: none;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       DROPDOWN MENU - DOWNLOAD
+       ═══════════════════════════════════════════════════════════ */
+    
+    .dropdown {
+      position: relative;
+      display: inline-block;
+    }
+
+    .dropdown-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dropdown-toggle::after {
+      content: '▼';
+      font-size: 10px;
+      transition: transform 0.3s ease;
+    }
+
+    .dropdown.active .dropdown-toggle::after {
+      transform: rotate(180deg);
+    }
+
+    .dropdown-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      background: var(--glass-bg);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--glass-shadow-hover);
+      min-width: 260px;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(-10px);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      z-index: 1000;
+      overflow: hidden;
+    }
+
+    .dropdown.active .dropdown-menu {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+
+    .dropdown-item {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: var(--text-primary);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .dropdown-item:last-child {
+      border-bottom: none;
+    }
+
+    .dropdown-item:hover {
+      background: var(--hover-bg);
+      padding-left: 20px;
+    }
+
+    .dropdown-item-icon {
+      font-size: 16px;
+      width: 20px;
+      text-align: center;
+    }
+
+    .dropdown-item-text {
+      flex: 1;
+    }
+
+    .dropdown-item-label {
+      font-weight: 600;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .dropdown-item-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       SIGNALS GRID
+       ═══════════════════════════════════════════════════════════ */
+    
+    .signals-grid { 
+      display: grid; 
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); 
+      gap: var(--spacing-md); 
+      margin-bottom: var(--spacing-xl);
+    }
+
+    .signal-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      padding: var(--spacing-md);
+      transition: all 0.3s ease;
+      box-shadow: var(--glass-shadow);
+    }
+
+    .signal-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--glass-shadow-hover);
+    }
+
+    .signal-name { 
+      font-size: 11px; 
+      color: var(--text-muted); 
+      margin-bottom: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .signal-bar-bg { 
+      height: 8px; 
+      background: var(--border-subtle); 
+      border-radius: 4px; 
+      overflow: hidden; 
+      margin-bottom: 8px;
+    }
+
+    .signal-bar { 
+      height: 100%; 
+      border-radius: 4px; 
+      transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 0 10px currentColor;
+    }
+
+    .signal-val { 
+      font-family: 'JetBrains Mono', monospace; 
+      font-size: 20px; 
+      font-weight: 700;
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       HISTORY TABLE
+       ═══════════════════════════════════════════════════════════ */
+    
+    .history-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-xl);
+      padding: var(--spacing-lg);
+      margin-bottom: var(--spacing-xl);
+      box-shadow: var(--glass-shadow);
+    }
+
+    .history-card h3 { 
+      font-size: 12px; 
+      color: var(--text-secondary); 
+      margin-bottom: var(--spacing-md);
+      text-transform: uppercase; 
+      letter-spacing: 1px;
+      font-weight: 700;
+    }
+
+    table { 
+      width: 100%; 
+      border-collapse: collapse; 
+    }
+
+    th { 
+      font-size: 11px; 
+      color: var(--text-muted); 
+      text-align: left; 
+      padding: 12px 16px; 
+      border-bottom: 1px solid var(--border-subtle);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    td { 
+      font-size: 13px; 
+      padding: 14px 16px; 
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    tr:last-child td { 
+      border-bottom: none; 
+    }
+
+    tr:hover td { 
+      background: var(--hover-bg); 
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       PAGE NAVIGATION
+       ═══════════════════════════════════════════════════════════ */
+    
+    .page { 
+      display: none;
+      animation: fadeIn 0.5s ease;
+    }
+    
+    .page.active { 
+      display: block; 
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       BACKEND PAGE STYLES
+       ═══════════════════════════════════════════════════════════ */
+    
+    .backend-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-xl);
+      padding: var(--spacing-xl);
+      margin-bottom: var(--spacing-lg);
+      box-shadow: var(--glass-shadow);
+    }
+
+    .backend-card h3 { 
+      font-size: 15px; 
+      font-weight: 700; 
+      margin-bottom: var(--spacing-md);
+      color: var(--accent-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stat-row { 
+      display: flex; 
+      justify-content: space-between; 
+      padding: 12px 0; 
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 13px;
+    }
+
+    .stat-row:last-child {
+      border-bottom: none;
+    }
+
+    .stat-row .k {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .stat-row .v {
+      color: var(--text-primary);
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    pre {
+      background: var(--bg-primary);
+      padding: var(--spacing-md);
+      border-radius: var(--radius-md);
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-family: 'JetBrains Mono', monospace;
+      line-height: 1.8;
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       RESPONSIVE DESIGN
+       ═══════════════════════════════════════════════════════════ */
+    
+    @media (max-width: 1200px) {
+      .charts-row {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: 64px auto 1fr;
+      }
+
+      .sidebar {
+        display: none;
+      }
+
+      .charts-row {
+        grid-template-columns: 1fr;
+      }
+
+      .metrics-row {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    /* ═══════════════════════════════════════════════════════════
+       LOADING ANIMATION
+       ═══════════════════════════════════════════════════════════ */
+    
+    .loading-spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--glass-border);
+      border-top-color: var(--accent-primary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+  </style>
+</head>
+<body>
+
+<div class="app">
+  
+  <!-- ═══════════════════════════════════════════════════════════
+       TOPBAR
+       ═══════════════════════════════════════════════════════════ -->
+  
+  <div class="topbar">
+    <div class="logo">🧠</div>
+    <div class="brand">Study<span>Guard</span></div>
+    <div class="topbar-right">
+      <div id="dashboard-user-area" style="display:flex;align-items:center;gap:8px;margin-right:4px;"></div>
+      <button class="theme-toggle" id="themeToggleBtn" title="Toggle theme">🌞 Day</button>
+      <div class="live-badge"><div class="dot"></div>MONITORING</div>
+      <div class="backend-status backend-offline" id="backendBadge">⚡ Checking...</div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       SIDEBAR
+       ═══════════════════════════════════════════════════════════ -->
+  
+  <div class="sidebar">
+    <div class="dls-card">
+      <div class="dls-label">Distraction Score</div>
+      <div class="dls-ring-wrapper">
+        <canvas id="miniGauge"></canvas>
+        <div class="dls-number" id="dlsNum">0%</div>
+      </div>
+      <div class="tier-chip tier-0" id="tierChip">✅ Focused</div>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">Analytics</div>
+      <div class="nav-item active" data-page="overview">
+        <span class="nav-icon">📊</span> Overview
+      </div>
+      <div class="nav-item" data-page="signals">
+        <span class="nav-icon">📡</span> Live Signals
+      </div>
+      <div class="nav-item" data-page="history">
+        <span class="nav-icon">📅</span> Session History
+      </div>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-label">System</div>
+      <div class="nav-item" data-page="backend">
+        <span class="nav-icon">🖥️</span> Backend / API
+      </div>
+      <div class="nav-item" data-page="settings">
+        <span class="nav-icon">⚙️</span> Settings
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════
+       MAIN CONTENT
+       ═══════════════════════════════════════════════════════════ -->
+  
+  <div class="main">
+
+    <!-- ═══════════════════════════════════════════════════════
+         OVERVIEW PAGE
+         ═══════════════════════════════════════════════════════ -->
+    
+    <div class="page active" id="page-overview">
+      <div class="section-title">Session Overview</div>
+
+      <!-- Metric Cards -->
+      <div class="metrics-row" id="metricsRow">
+        <div class="metric-card">
+          <div class="label">Focus Score</div>
+          <div class="value" id="focusScore">—</div>
+          <div class="sub">/ 100</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Patience Index</div>
+          <div class="value" id="patienceIdx">—</div>
+          <div class="sub">% focused</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Distraction %</div>
+          <div class="value" id="distrPct">—</div>
+          <div class="sub">of windows</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Focus Streak</div>
+          <div class="value" id="streak">—</div>
+          <div class="sub">min (best)</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Interventions</div>
+          <div class="value" id="interventions">—</div>
+          <div class="sub">this session</div>
+        </div>
+        <div class="metric-card">
+          <div class="label">Compliance</div>
+          <div class="value" id="complianceRate">—</div>
+          <div class="sub">notif response</div>
+        </div>
+      </div>
+
+      <!-- First Row: Core Charts -->
+      <div class="charts-row" id="chartsRow1">
+        <div class="chart-card">
+          <h3>DLS Over Time (Current Session)</h3>
+          <div class="chart-container">
+            <canvas id="dlsChart"></canvas>
+          </div>
+        </div>
+        
+        <div class="chart-card">
+          <h3>Recent Sessions Comparison</h3>
+          <div style="display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap;">
+            <button class="btn metric-btn active" data-metric="focusScore">Focus Score</button>
+            <button class="btn metric-btn" data-metric="distractionPct">Distraction %</button>
+            <button class="btn metric-btn" data-metric="patienceIndex">Patience</button>
+            <button class="btn metric-btn" data-metric="longestStreak">Streak</button>
+          </div>
+          <div class="chart-container">
+            <canvas id="histChart"></canvas>
+          </div>
+        </div>
+        
+        <div class="chart-card">
+          <h3>Distraction Breakdown</h3>
+          <div class="chart-container">
+            <canvas id="breakdownChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Second Row: New Advanced Charts -->
+      <div class="charts-row" id="chartsRow2">
+        <div class="chart-card">
+          <h3>📈 7-Day Focus Trend</h3>
+          <div class="chart-container">
+            <canvas id="trendChart"></canvas>
+          </div>
+        </div>
+        
+        <div class="chart-card">
+          <h3>🔥 Activity Heatmap (Last 7 Days)</h3>
+          <div class="chart-container">
+            <canvas id="heatmapChart"></canvas>
+          </div>
+        </div>
+        
+        <div class="chart-card">
+          <h3>🎯 Performance Radar</h3>
+          <div class="chart-container">
+            <canvas id="radarChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Buttons with Enhanced Download Menu -->
+      <div class="btn-row">
+        <button class="btn primary" id="newSessionBtn">🔄 New Session</button>
+        <button class="btn" id="forceNotifBtn">🔔 Test Notification</button>
+        
+        <!-- Download Dropdown -->
+        <div class="dropdown" id="downloadDropdown">
+          <button class="btn primary dropdown-toggle">📥 Download</button>
+          <div class="dropdown-menu">
+            <div class="dropdown-item" data-action="current-summary">
+              <span class="dropdown-item-icon">📊</span>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-label">Current Session Summary</span>
+                <span class="dropdown-item-desc">PDF snapshot with all metrics</span>
+              </div>
+            </div>
+            <div class="dropdown-item" data-action="current-json">
+              <span class="dropdown-item-icon">📈</span>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-label">Current Session Data</span>
+                <span class="dropdown-item-desc">JSON format for analysis</span>
+              </div>
+            </div>
+            <div class="dropdown-item" data-action="all-csv">
+              <span class="dropdown-item-icon">📁</span>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-label">All Sessions History</span>
+                <span class="dropdown-item-desc">CSV export of all data</span>
+              </div>
+            </div>
+            <div class="dropdown-item" data-action="full-report">
+              <span class="dropdown-item-icon">📄</span>
+              <div class="dropdown-item-text">
+                <span class="dropdown-item-label">Full Analytics Report</span>
+                <span class="dropdown-item-desc">PDF with charts & insights</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        <button class="btn danger" id="clearDataBtn">🗑️ Clear All Data</button>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SIGNALS PAGE
+         ═══════════════════════════════════════════════════════ -->
+    
+    <div class="page" id="page-signals">
+      <div class="section-title">Live Behavioral Signals</div>
+      <div class="signals-grid" id="signalsGrid"></div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         HISTORY PAGE
+         ═══════════════════════════════════════════════════════ -->
+    
+    <div class="page" id="page-history">
+      <div class="section-title" style="justify-content: space-between;">
+        Session History
+        <button class="btn primary" id="exportCsvBtn">📥 Export CSV</button>
+      </div>
+      <div class="history-card">
+        <h3>All Sessions (Last 30)</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Date & Time</th>
+              <th>Duration</th>
+              <th>Focus Score</th>
+              <th>Distraction %</th>
+              <th>Patience</th>
+              <th>Streak</th>
+              <th>Interventions</th>
+              <th>Compliance</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         BACKEND PAGE
+         ═══════════════════════════════════════════════════════ -->
+    
+    <div class="page" id="page-backend">
+      <div class="section-title">Backend & API Status</div>
+
+      <div class="backend-card">
+        <h3>🖥️ Node.js Server Connection</h3>
+        <div class="stat-row">
+          <span class="k">Server URL</span>
+          <span class="v" id="serverUrl">http://localhost:3001</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Status</span>
+          <span class="v" id="serverStatus">Checking...</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Last Sync</span>
+          <span class="v" id="lastSync">Never</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Total Sessions (DB)</span>
+          <span class="v" id="dbSessions">—</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Total Snapshots (DB)</span>
+          <span class="v" id="dbSnapshots">—</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="testBackendBtn">🔌 Test Connection</button>
+          <button class="btn" id="forceSyncBtn">⬆️ Force Sync</button>
+        </div>
+      </div>
+
+      <div class="backend-card">
+        <h3>🤖 ML Model Weights</h3>
+        <div id="weightsDisplay"></div>
+        <div class="btn-row">
+          <button class="btn" id="fetchWeightsBtn">🔄 Fetch Weights</button>
+        </div>
+      </div>
+
+      <div class="backend-card">
+        <h3>📋 Backend Setup Instructions</h3>
+        <pre>cd distraction-extension/backend
+npm install
+node server.js
+
+# Server starts on http://localhost:3001
+# Auto-syncs every 30 seconds</pre>
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════
+         SETTINGS PAGE
+         ═══════════════════════════════════════════════════════ -->
+    
+    <div class="page" id="page-settings">
+      <div class="section-title">Settings</div>
+      <div class="backend-card">
+        <h3>⚙️ DLS Thresholds</h3>
+        <div class="stat-row">
+          <span class="k">Tier 1 Warning</span>
+          <span class="v">DLS ≥ 0.50</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Tier 2 Research Mode</span>
+          <span class="v">DLS ≥ 0.65</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Tier 3 Full Block</span>
+          <span class="v">DLS ≥ 0.78</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Scoring Interval</span>
+          <span class="v">Every 10 seconds</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Backend Sync</span>
+          <span class="v">Every 30 seconds</span>
+        </div>
+        <div class="stat-row">
+          <span class="k">Recalibration</span>
+          <span class="v">Every 60 minutes</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<script src="dashboard.js"></script>
+</body>
+</html>

@@ -1,0 +1,809 @@
+// content.js — runs on every page
+// Captures: keystrokes, scroll, mouse speed, tab switch speed
+// ALL signals gated behind trackingEnabled flag — zero data collected until user starts session
+
+let keystrokeBuffer = [];
+let scrollBuffer = [];
+let mouseBuffer = [];
+let lastKeyTime = null;
+let lastScrollY = window.scrollY;
+let lastScrollTime = Date.now();
+let lastScrollSpeed = 0;
+let lastMouseX = null,
+  lastMouseY = null,
+  lastMouseTime = null;
+
+// ── TRACKING GATE ─────────────────────────────────────────────
+let _trackingEnabled = false;
+chrome.storage.local.get("trackingEnabled", ({ trackingEnabled }) => {
+  _trackingEnabled = !!trackingEnabled;
+});
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.trackingEnabled !== undefined) {
+    _trackingEnabled = !!changes.trackingEnabled.newValue;
+  }
+});
+
+// ── KEYSTROKE TIMING ─────────────────────────────────────────
+document.addEventListener("keydown", (e) => {
+  if (!_trackingEnabled) return;
+  const now = Date.now();
+  if (lastKeyTime !== null) {
+    const delay = now - lastKeyTime;
+    if (delay > 50 && delay < 3000) {
+      keystrokeBuffer.push({ delay, time: now });
+    }
+  }
+  lastKeyTime = now;
+});
+
+// ── SCROLL SPEED + JERK ──────────────────────────────────────
+document.addEventListener(
+  "scroll",
+  () => {
+    if (!_trackingEnabled) return;
+    const now = Date.now();
+    const delta = Math.abs(window.scrollY - lastScrollY);
+    const dt = now - lastScrollTime;
+    if (dt > 0) {
+      const speed = (delta / dt) * 1000;
+      const jerk = Math.abs(speed - lastScrollSpeed);
+      scrollBuffer.push({ speed, jerk, time: now });
+      lastScrollSpeed = speed;
+    }
+    lastScrollY = window.scrollY;
+    lastScrollTime = now;
+  },
+  { passive: true },
+);
+
+// ── MOUSE VELOCITY (throttled 200ms) ─────────────────────────
+let lastMouseFlush = 0;
+document.addEventListener(
+  "mousemove",
+  (e) => {
+    if (!_trackingEnabled) return;
+    const now = Date.now();
+    if (now - lastMouseFlush < 200) return;
+    lastMouseFlush = now;
+    if (lastMouseX !== null && lastMouseY !== null && lastMouseTime !== null) {
+      const dx = e.clientX - lastMouseX;
+      const dy = e.clientY - lastMouseY;
+      const dt = now - lastMouseTime;
+      if (dt > 0) {
+        const velocity = (Math.sqrt(dx * dx + dy * dy) / dt) * 1000;
+        mouseBuffer.push({ velocity, time: now });
+      }
+    }
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    lastMouseTime = now;
+  },
+  { passive: true },
+);
+
+// ── FLUSH every 5s ───────────────────────────────────────────
+function flushBuffers() {
+  if (!_trackingEnabled) return;
+  chrome.runtime.sendMessage({ type: "HEARTBEAT" }).catch(() => {});
+  
+  const keys = keystrokeBuffer.splice(0);
+  const scrolls = scrollBuffer.splice(0);
+  const mouse = mouseBuffer.splice(0);
+  if (keys.length > 0)
+    chrome.runtime
+      .sendMessage({ type: "KEYSTROKES", data: keys })
+      .catch(() => {});
+  if (scrolls.length > 0)
+    chrome.runtime
+      .sendMessage({ type: "SCROLL", data: scrolls })
+      .catch(() => {});
+  if (mouse.length > 0)
+    chrome.runtime.sendMessage({ type: "MOUSE", data: mouse }).catch(() => {});
+}
+
+setInterval(flushBuffers, 5000);
+
+// ═══════════════════════════════════════════════════════════════
+// FLOATING WIDGET — draggable DLS orb injected into every page
+// Only shown when trackingEnabled = true
+// ═══════════════════════════════════════════════════════════════
+
+let widgetRoot = null;
+
+function injectFloatingWidget() {
+  if (widgetRoot) return; // already injected
+
+  // Shadow DOM so page styles can't bleed in
+  const host = document.createElement("div");
+  host.id = "__studyguard_widget__";
+  host.style.cssText =
+    "position:fixed;z-index:2147483647;pointer-events:none;top:0;left:0;width:0;height:0;";
+  document.documentElement.appendChild(host);
+  const shadow = host.attachShadow({ mode: "closed" });
+
+  shadow.innerHTML = `
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap');
+
+      :host {
+        --bg-orb: #0a0e1a;
+        --bg-card: #0f1419;
+        --border: rgba(255, 255, 255, 0.08);
+        --border-hover: rgba(255, 255, 255, 0.12);
+        --text-orb: #f1f5f9;
+        --text-card: #f1f5f9;
+        --text-muted: #94a3b8;
+        --text-dark: #64748b;
+        --bg-header: #0a0e1a;
+        --border-header: rgba(255, 255, 255, 0.08);
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      }
+      
+      :host([data-theme="light"]) {
+        --bg-orb: #f8fafc;
+        --bg-card: #ffffff;
+        --border: rgba(0, 0, 0, 0.06);
+        --border-hover: rgba(0, 0, 0, 0.10);
+        --text-orb: #0f172a;
+        --text-card: #0f172a;
+        --text-muted: #475569;
+        --text-dark: #94a3b8;
+        --bg-header: #f8fafc;
+        --border-header: rgba(0, 0, 0, 0.06);
+      }
+
+      * { margin:0; padding:0; box-sizing:border-box; }
+
+      #widget {
+        position: fixed;
+        bottom: 80px;
+        right: 20px;
+        width: 56px;
+        height: 56px;
+        border-radius: 50%;
+        cursor: grab;
+        user-select: none;
+        pointer-events: all;
+        transition: width 0.25s cubic-bezier(.4,0,.2,1),
+                    height 0.25s cubic-bezier(.4,0,.2,1),
+                    border-radius 0.25s cubic-bezier(.4,0,.2,1),
+                    box-shadow 0.2s;
+        will-change: transform;
+        z-index: 2147483647;
+      }
+
+      #widget.grabbing { cursor: grabbing; }
+
+      /* Collapsed — orb */
+      #widget .orb {
+        width: 56px; height: 56px;
+        border-radius: 50%;
+        display: flex; align-items: center; justify-content: center;
+        position: relative;
+        transition: transform 0.15s;
+      }
+      #widget .orb:hover { transform: scale(1.08); }
+
+      .orb-ring {
+        position: absolute; inset: 0; border-radius: 50%;
+        border: 2px solid currentColor;
+        opacity: 0.35;
+        animation: spin 8s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      .orb-fill {
+        position: absolute; inset: 4px; border-radius: 50%;
+        transition: background 0.5s;
+        /* Default visible fallback */
+        background: #00e5a020;
+      }
+
+      /* GSAP SVG Rings */
+      .orb-svg {
+        position: absolute; inset: 0;
+        width: 100%; height: 100%;
+        overflow: visible;
+        pointer-events: none;
+      }
+      .ring-track { fill: none; stroke: currentColor; opacity: 0.15; stroke-width: 4; }
+      .ring-progress {
+        fill: none; stroke: currentColor; stroke-width: 4;
+        stroke-linecap: round;
+        stroke-dasharray: 150; stroke-dashoffset: 150;
+      }
+      .ring-glow {
+        fill: none; stroke: currentColor; stroke-width: 8;
+        stroke-linecap: round; filter: blur(4px); opacity: 0.4;
+        stroke-dasharray: 150; stroke-dashoffset: 150;
+      }
+
+      .orb-score {
+        position: relative; z-index: 1;
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 13px; font-weight: 500;
+        color: #fff;
+        text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+        line-height: 1;
+      }
+
+      /* Tier dot */
+      .tier-dot {
+        position: absolute; bottom: 2px; right: 2px;
+        width: 10px; height: 10px; border-radius: 50%;
+        border: 2px solid var(--bg-orb);
+        transition: background 0.4s;
+      }
+
+      /* Expanded card */
+      #widget .card {
+        display: none;
+        width: 220px;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+        box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+      }
+
+      #widget.expanded .orb { display: none; }
+      #widget.expanded .card { display: block; }
+      #widget.expanded {
+        width: 220px; height: auto;
+        border-radius: 14px;
+        background: transparent;
+      }
+
+      .card-header {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 10px 12px 8px;
+        border-bottom: 1px solid var(--border-header);
+        background: var(--bg-header);
+      }
+      .card-title {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 10px; font-weight: 500;
+        color: var(--text-muted); letter-spacing: .08em; text-transform: uppercase;
+      }
+      .card-close {
+        width: 18px; height: 18px; border-radius: 50%;
+        background: var(--border-header); border: none; cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        color: var(--text-muted); font-size: 10px; line-height: 1;
+        transition: background 0.15s, color 0.15s;
+        pointer-events: all;
+      }
+      .card-close:hover { background: var(--border-hover); color: var(--text-card); }
+
+      .card-score-row {
+        display: flex; align-items: center; gap: 8px;
+        padding: 12px 12px 8px;
+      }
+      .card-score-num {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 36px; font-weight: 500; line-height: 1;
+        transition: color 0.4s;
+      }
+      .card-score-pct { font-size: 14px; color: var(--text-muted); }
+      .card-tier-chip {
+        margin-left: auto;
+        font-size: 10px; font-weight: 500;
+        padding: 3px 7px; border-radius: 12px;
+      }
+
+      .card-bar-track {
+        margin: 0 12px 10px;
+        height: 3px; background: var(--border-header); border-radius: 2px; overflow: hidden;
+      }
+      .card-bar-fill { height: 3px; border-radius: 2px; transition: width 0.5s, background 0.4s; }
+
+      .card-stats {
+        display: grid; grid-template-columns: 1fr 1fr;
+        gap: 1px; background: var(--border-header);
+        border-top: 1px solid var(--border-header);
+        border-bottom: 1px solid var(--border-header);
+      }
+      .card-stat {
+        background: var(--bg-card); padding: 8px 12px;
+      }
+      .card-stat-val {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 14px; font-weight: 500; color: var(--text-card);
+      }
+      .card-stat-lbl { font-size: 9px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 1px; }
+
+      .card-signals { padding: 8px 12px 10px; }
+      .card-sig-row {
+        display: flex; align-items: center; gap: 6px;
+        margin-bottom: 5px;
+      }
+      .card-sig-row:last-child { margin-bottom: 0; }
+      .card-sig-name { font-size: 9px; color: var(--text-muted); flex: 1; }
+      .card-sig-track { width: 48px; height: 2px; background: var(--border-header); border-radius: 1px; }
+      .card-sig-fill { height: 2px; border-radius: 1px; transition: width 0.4s; }
+      .card-sig-val { font-family: 'JetBrains Mono', monospace; font-size: 9px; color: var(--text-muted); width: 22px; text-align: right; }
+
+      .card-footer {
+        padding: 7px 12px;
+        background: var(--bg-header); border-top: 1px solid var(--border-header);
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .card-footer-lbl { font-size: 9px; color: var(--text-dark); }
+      .end-btn {
+        font-size: 9px; font-weight: 500;
+        padding: 3px 8px; border-radius: 6px;
+        border: 1px solid var(--border-hover); background: transparent;
+        color: var(--text-muted); cursor: pointer; transition: all 0.15s;
+        pointer-events: all;
+      }
+      .end-btn:hover { border-color: #ff4560; color: #ff4560; background: #ff456010; }
+
+      .open-panel-btn {
+        font-size: 9px; font-weight: 500;
+        padding: 3px 8px; border-radius: 6px;
+        border: 1px solid var(--border-hover);
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer; transition: all 0.15s;
+        pointer-events: all;
+      }
+      .open-panel-btn:hover {
+        border-color: #7b6fff;
+        color: #7b6fff;
+        background: rgba(123,111,255,0.08);
+      }
+
+      /* Tier colors */
+      .c0 { color: #00e5a0; }
+      .c1 { color: #ffb830; }
+      .c2 { color: #ff7c40; }
+      .c3 { color: #ff4560; }
+      .bg0 { background: #00e5a020; border: 1px solid #00e5a030; color: #00e5a0; }
+      .bg1 { background: #ffb83020; border: 1px solid #ffb83030; color: #ffb830; }
+      .bg2 { background: #ff7c4020; border: 1px solid #ff7c4030; color: #ff7c40; }
+      .bg3 { background: #ff456020; border: 1px solid #ff456030; color: #ff4560; }
+
+      /* Pulse ring on tier 3 */
+      @keyframes danger-pulse {
+        0%, 100% { box-shadow: 0 0 0 0 rgba(255,69,96,0.4); }
+        50% { box-shadow: 0 0 0 8px rgba(255,69,96,0); }
+      }
+      .tier3-pulse { animation: danger-pulse 1.5s infinite; }
+    </style>
+
+    <div id="widget">
+      <!-- Collapsed orb -->
+      <div class="orb" id="orb-btn">
+        <svg class="orb-svg c0" id="orb-svg" viewBox="0 0 56 56">
+          <circle class="ring-track" cx="28" cy="28" r="24" />
+          <circle class="ring-glow" id="gsap-glow" cx="28" cy="28" r="24" />
+          <circle class="ring-progress" id="gsap-ring" cx="28" cy="28" r="24" />
+        </svg>
+        <div class="orb-fill bg0" id="orb-fill"></div>
+        <span class="orb-score" id="orb-score">0%</span>
+        <div class="tier-dot" id="tier-dot" style="background:#00e5a0"></div>
+      </div>
+
+      <!-- Expanded card -->
+      <div class="card" id="card">
+        <div class="card-header">
+          <span class="card-title">StudyGuard</span>
+          <button class="card-close" id="card-close">✕</button>
+        </div>
+
+        <div class="card-score-row">
+          <span class="card-score-num c0" id="card-score">0</span>
+          <span class="card-score-pct">%</span>
+          <span class="card-tier-chip bg0" id="card-tier">Focused</span>
+        </div>
+
+        <div class="card-bar-track">
+          <div class="card-bar-fill" id="card-bar" style="width:0%;background:#00e5a0"></div>
+        </div>
+
+        <div class="card-stats">
+          <div class="card-stat">
+            <div class="card-stat-val" id="cs-focus">—</div>
+            <div class="card-stat-lbl">Focus score</div>
+          </div>
+          <div class="card-stat">
+            <div class="card-stat-val" id="cs-streak">—</div>
+            <div class="card-stat-lbl">Streak</div>
+          </div>
+          <div class="card-stat">
+            <div class="card-stat-val" id="cs-interv">—</div>
+            <div class="card-stat-lbl">Interventions</div>
+          </div>
+          <div class="card-stat">
+            <div class="card-stat-val" id="cs-session">—</div>
+            <div class="card-stat-lbl">Session</div>
+          </div>
+        </div>
+
+        <div class="card-signals" id="card-signals"></div>
+
+        <div class="card-footer">
+          <span class="card-footer-lbl" id="cf-time">0 min active</span>
+          <button class="open-panel-btn" id="widget-open-panel">Open panel</button>
+          <button class="end-btn" id="widget-end-btn">End session</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  widgetRoot = shadow;
+
+  const widget = shadow.getElementById("widget");
+  const orbBtn = shadow.getElementById("orb-btn");
+  const cardClose = shadow.getElementById("card-close");
+  const endBtn = shadow.getElementById("widget-end-btn");
+  const openPanelBtn = shadow.getElementById("widget-open-panel");
+
+  // ── DRAG ──────────────────────────────────────────────────
+  let isDragging = false,
+    dragStartX,
+    dragStartY,
+    startRight,
+    startBottom;
+  // Store position as right/bottom from viewport edge
+  let posRight = 20,
+    posBottom = 80;
+
+  function setPos(r, b) {
+    posRight = Math.max(4, Math.min(window.innerWidth - 60, r));
+    posBottom = Math.max(4, Math.min(window.innerHeight - 60, b));
+    widget.style.right = posRight + "px";
+    widget.style.bottom = posBottom + "px";
+  }
+  setPos(posRight, posBottom);
+
+  widget.addEventListener("mousedown", (e) => {
+    if (
+      e.target === cardClose ||
+      e.target === endBtn ||
+      e.target === openPanelBtn
+    )
+      return;
+    isDragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    startRight = posRight;
+    startBottom = posBottom;
+    widget.classList.add("grabbing");
+    e.preventDefault();
+  });
+
+  document.addEventListener("mousemove", (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    // right decreases as mouse moves right (mirror X)
+    // bottom decreases as mouse moves down (mirror Y) — subtract dy
+    setPos(startRight - dx, startBottom - dy);
+  });
+
+  document.addEventListener("mouseup", (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    widget.classList.remove("grabbing");
+    // Save position
+    chrome.storage.local.set({
+      widgetPos: { right: posRight, bottom: posBottom },
+    });
+  });
+
+  // Touch drag support
+  widget.addEventListener(
+    "touchstart",
+    (e) => {
+      if (
+        e.target === cardClose ||
+        e.target === endBtn ||
+        e.target === openPanelBtn
+      )
+        return;
+      const t = e.touches[0];
+      isDragging = true;
+      dragStartX = t.clientX;
+      dragStartY = t.clientY;
+      startRight = posRight;
+      startBottom = posBottom;
+      e.preventDefault();
+    },
+    { passive: false },
+  );
+
+  document.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!isDragging) return;
+      const t = e.touches[0];
+      setPos(
+        startRight - (t.clientX - dragStartX),
+        startBottom - (t.clientY - dragStartY),
+      );
+    },
+    { passive: true },
+  );
+
+  document.addEventListener("touchend", () => {
+    isDragging = false;
+    chrome.storage.local.set({
+      widgetPos: { right: posRight, bottom: posBottom },
+    });
+  });
+
+  // Restore saved position
+  chrome.storage.local.get("widgetPos", ({ widgetPos }) => {
+    if (widgetPos) setPos(widgetPos.right, widgetPos.bottom);
+  });
+
+  // ── EXPAND / COLLAPSE ────────────────────────────────────
+  let expanded = false;
+
+  orbBtn.addEventListener("click", (e) => {
+    if (isDragging) return;
+    expanded = true;
+    widget.classList.add("expanded");
+  });
+
+  cardClose.addEventListener("click", (e) => {
+    e.stopPropagation();
+    expanded = false;
+    widget.classList.remove("expanded");
+  });
+
+  // ── END SESSION ──────────────────────────────────────────
+  endBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    chrome.storage.local.set({ trackingEnabled: false }, () => {
+      removeWidget();
+    });
+  });
+
+  // ── OPEN PANEL ───────────────────────────────────────────
+  openPanelBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    chrome.runtime.sendMessage({ type: "OPEN_PANEL" });
+  });
+
+  // ── UPDATE UI ─────────────────────────────────────────────
+  const TIER_COLORS = ["#00e5a0", "#ffb830", "#ff7c40", "#ff4560"];
+  const TIER_FILLS = ["#00e5a020", "#ffb83020", "#ff7c4020", "#ff456020"];
+  const TIER_CLS = ["c0 bg0", "c1 bg1", "c2 bg2", "c3 bg3"];
+  const TIER_LABELS = ["Focused", "Warning", "Research mode", "Blocked"];
+  const TOP_SIGNALS = [
+    "tabSwitchFreq",
+    "domainRevisitFreq",
+    "appSwitchFreq",
+    "mouseVelocity",
+    "keystrokeVariance",
+  ];
+  const SIG_NAMES = {
+    tabSwitchFreq: "Tab switches",
+    domainRevisitFreq: "Distr. sites",
+    appSwitchFreq: "App switches",
+    mouseVelocity: "Mouse speed",
+    keystrokeVariance: "Keystrokes",
+  };
+
+  function sigColor(v) {
+    return v < 0.35 ? "#00e5a0" : v < 0.65 ? "#ffb830" : "#ff4560";
+  }
+
+  function updateWidget(data) {
+    if (!data) return;
+    const dls = data.currentDLS || 0;
+    const pct = Math.round(dls * 100);
+    const tier = data.currentTier || 0;
+    const color = TIER_COLORS[tier];
+    const fill = TIER_FILLS[tier];
+    const cls = TIER_CLS[tier];
+    const label = TIER_LABELS[tier];
+
+    // Orb UI
+    shadow.getElementById("orb-score").textContent = pct + "%";
+    
+    // Class names update for colors
+    const orbSvg = shadow.getElementById("orb-svg");
+    orbSvg.className = "orb-svg " + cls.split(" ")[0];
+    shadow.getElementById("orb-fill").className = "orb-fill " + cls.split(" ")[1];
+    shadow.getElementById("tier-dot").style.background = color;
+    if (tier === 3) widget.classList.add("tier3-pulse");
+    else widget.classList.remove("tier3-pulse");
+
+    // GSAP Animation
+    if (window.gsap) {
+      const circ = 2 * Math.PI * 24; // ~150.79
+      const offset = circ - (dls * circ);
+      const rotSpeed = 2 + (dls * 6); // faster rotation on high DLS
+
+      // Animate stroke dash
+      gsap.to(shadow.querySelectorAll("#gsap-ring, #gsap-glow"), {
+        strokeDashoffset: dls === 0 ? circ : offset,
+        duration: 1.2,
+        ease: "power2.out"
+      });
+
+      // Animate spinning
+      if (!orbSvg._gsapTween) {
+        orbSvg._gsapTween = gsap.to(orbSvg, {
+          rotation: 360, duration: 8, repeat: -1, ease: "none", transformOrigin: "50% 50%"
+        });
+      }
+      gsap.to(orbSvg._gsapTween, { timeScale: rotSpeed, duration: 1 });
+      
+      // Pulse glow
+      gsap.to(shadow.getElementById("gsap-glow"), {
+        opacity: 0.4 + (dls * 0.4),
+        duration: 0.5
+      });
+    }
+
+    // Card score
+    const csEl = shadow.getElementById("card-score");
+    csEl.textContent = pct;
+    csEl.className = "card-score-num " + cls.split(" ")[0];
+    const ctEl = shadow.getElementById("card-tier");
+    ctEl.textContent = label;
+    ctEl.className = "card-tier-chip " + cls.split(" ")[1];
+    shadow.getElementById("card-bar").style.width = pct + "%";
+    shadow.getElementById("card-bar").style.background = color;
+
+    // Stats
+    shadow.getElementById("cs-focus").textContent = data.focusScore ?? "—";
+    shadow.getElementById("cs-streak").textContent =
+      data.longestStreak != null ? data.longestStreak + "m" : "—";
+    shadow.getElementById("cs-interv").textContent =
+      data.interventionCount ?? "—";
+    shadow.getElementById("cs-session").textContent =
+      data.sessionDuration != null ? data.sessionDuration + "m" : "—";
+    shadow.getElementById("cf-time").textContent =
+      (data.sessionDuration ?? 0) + " min active";
+
+    // Signals
+    if (data.features) {
+      shadow.getElementById("card-signals").innerHTML = TOP_SIGNALS.map(
+        (key) => {
+          const val = data.features[key] ?? 0;
+          const p = Math.round(val * 100);
+          const c = sigColor(val);
+          return `<div class="card-sig-row">
+          <span class="card-sig-name">${SIG_NAMES[key]}</span>
+          <div class="card-sig-track"><div class="card-sig-fill" style="width:${p}%;background:${c}"></div></div>
+          <span class="card-sig-val" style="color:${c}">${p}%</span>
+        </div>`;
+        },
+      ).join("");
+    }
+  }
+
+  function pollWidget() {
+    chrome.storage.local.get(
+      ["liveData", "trackingEnabled"],
+      ({ liveData, trackingEnabled }) => {
+        if (!trackingEnabled) {
+          removeWidget();
+          return;
+        }
+        // Fallback robust default if liveData isn't completely initialized yet
+        updateWidget(liveData || { currentDLS: 0, currentTier: 0 });
+      },
+    );
+  }
+
+  // ── LOAD GSAP & START ──────────────────────────────────────
+  function loadGSAP() {
+    if (window.gsap) return;
+    const script = document.createElement("script");
+    script.src = chrome.runtime.getURL("libs/gsap.min.js");
+    (document.head || document.documentElement).appendChild(script);
+  }
+  loadGSAP();
+
+  let widgetPoll = setInterval(pollWidget, 3000);
+  pollWidget(); // immediate first render
+
+  // Set initial theme
+  chrome.storage.local.get("userTheme", ({ userTheme }) => {
+    if (userTheme === "light") host.setAttribute("data-theme", "light");
+    else host.removeAttribute("data-theme");
+  });
+
+  widgetRoot._stopPoll = () => {
+    clearInterval(widgetPoll);
+    if (window.gsap && shadow.getElementById("orb-svg")?._gsapTween) {
+      shadow.getElementById("orb-svg")._gsapTween.kill();
+    }
+  };
+}
+
+function removeWidget() {
+  if (widgetRoot?._stopPoll) widgetRoot._stopPoll();
+  widgetRoot = null; // null BEFORE removing host — observer checks this to skip re-inject
+  const host = document.getElementById("__studyguard_widget__");
+  if (host) host.remove();
+}
+
+// ── REACT TO STORAGE CHANGES ─────────────────────────
+chrome.storage.onChanged.addListener((changes) => {
+  if (changes.trackingEnabled) {
+    if (changes.trackingEnabled.newValue === true) {
+      injectFloatingWidget();
+    } else {
+      removeWidget();
+    }
+  }
+  if (changes.userTheme) {
+    const host = document.getElementById("__studyguard_widget__");
+    if (host) {
+      if (changes.userTheme.newValue === "light")
+        host.setAttribute("data-theme", "light");
+      else host.removeAttribute("data-theme");
+    }
+  }
+});
+
+// ── ON PAGE LOAD: inject if session already active ────────────
+chrome.storage.local.get("trackingEnabled", ({ trackingEnabled }) => {
+  if (trackingEnabled) injectFloatingWidget();
+});
+
+// ── RE-INJECTION GUARD ────────────────────────────────────────
+// Problem: SPAs and frameworks (React, Next.js, Vue) do soft navigations
+// that wipe the DOM without reloading the page. content.js stays alive,
+// widgetRoot is non-null, so injectFloatingWidget() returns early and
+// the widget never comes back — until the user hard-refreshes.
+//
+// Fix 1 — MutationObserver watches document.documentElement for the host
+// being removed. If it disappears while tracking is active, re-inject.
+//
+// Fix 2 — visibilitychange fires every time the tab becomes active.
+// If tracking is on and the host is gone, re-inject. This catches cases
+// the MutationObserver misses (e.g. the entire documentElement replaced).
+
+function ensureWidget() {
+  chrome.storage.local.get("trackingEnabled", ({ trackingEnabled }) => {
+    if (!trackingEnabled) return;
+    const host = document.getElementById("__studyguard_widget__");
+    if (!host) {
+      // Host was removed by the page — reset state and re-inject
+      if (widgetRoot?._stopPoll) widgetRoot._stopPoll();
+      widgetRoot = null;
+      injectFloatingWidget();
+    }
+  });
+}
+
+// MutationObserver — watches for host node removal in the live DOM
+const _widgetObserver = new MutationObserver((mutations) => {
+  // Only act if widgetRoot is set (tracking is active)
+  if (!widgetRoot) return;
+  for (const mutation of mutations) {
+    for (const removed of mutation.removedNodes) {
+      if (
+        removed.id === "__studyguard_widget__" ||
+        (removed.nodeType === 1 &&
+          removed.querySelector?.("#__studyguard_widget__"))
+      ) {
+        // Small delay so the framework finishes its DOM work before we inject
+        setTimeout(ensureWidget, 150);
+        return;
+      }
+    }
+  }
+});
+
+// Observe the entire document subtree for node removals
+_widgetObserver.observe(document.documentElement, {
+  childList: true,
+  subtree: true,
+});
+
+// visibilitychange — fires when user switches back to this tab
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    ensureWidget();
+  }
+});

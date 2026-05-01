@@ -1,0 +1,97 @@
+{
+  "manifest_version": 3,
+  "name": "Distraction-Aware Study Assistant",
+  "version": "3.1.0",
+  "description": "ML-powered browser extension that monitors distraction and helps you stay focused",
+
+  "permissions": [
+    "tabs",
+    "storage",
+    "notifications",
+    "idle",
+    "identity",
+    "identity.email",
+    "declarativeNetRequest",
+    "scripting",
+    "alarms",
+    "sidePanel",
+    "windows",
+    "contextMenus",
+    "unlimitedStorage"
+  ],
+
+  "host_permissions": ["<all_urls>"],
+
+  "background": {
+    "service_worker": "background.js"
+  },
+
+  "oauth2": {
+    "client_id": "798353176360-lqf327ulorvbgcgd0gmiahoios9rjf25.apps.googleusercontent.com",
+    "scopes": [
+      "https://www.googleapis.com/auth/userinfo.email",
+      "https://www.googleapis.com/auth/userinfo.profile"
+    ]
+  },
+
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+
+  "action": {
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_title": "Open StudyGuard"
+  },
+
+  "side_panel": {
+    "default_path": "sidepanel/sidepanel.html"
+  },
+
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "distraction_rules",
+        "enabled": false,
+        "path": "rules/distraction_rules.json"
+      },
+      {
+        "id": "research_mode_rules",
+        "enabled": false,
+        "path": "rules/research_mode_rules.json"
+      }
+    ]
+  },
+
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "intervention/block.html", 
+        "libs/gsap.min.js",
+        "dashboard/libs/gsap.min.js",
+        "dashboard/libs/jspdf.umd.min.js",
+        "dashboard/libs/html2canvas.min.js",
+        "dashboard/libs/chartjs-chart-matrix.min.js"
+      ],
+      "matches": ["<all_urls>"]
+    },
+    {
+      "resources": [
+        "models/dls_model.onnx",
+        "models/ort.min.js",
+        "models/ort-wasm.wasm"
+      ],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
