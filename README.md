@@ -88,23 +88,36 @@ studyguard/
 
 ---
 
-## ⚙️ Installation & Setup Guide
+🚀 Installation Guide
+Since the backend and database are fully deployed in the cloud and the ML model runs directly in your browser, you don't need to set up any local servers to use this extension.
 
-### Step 1: Load the Extension into Chrome
-The extension is pre-configured to communicate securely with the live Render backend. No local server setup is required for the backend.
-1. Open Google Chrome and go to `chrome://extensions/`.
-2. Enable **Developer Mode** using the toggle in the top right corner.
-3. Click the **"Load unpacked"** button in the top left.
-4. Select the `extension/` folder from this repository.
-5. Click the puzzle piece icon in Chrome's toolbar and pin the **StudyGuard** icon.
+Just follow these simple steps to install it directly into Chrome:
 
-### Step 2: Run and Test
-- The extension uses **Zero-Click Auth** and will authenticate you automatically in the background.
-- Click the extension icon to open the study sidebar and start monitoring your focus.
-- Click **"Dashboard"** inside the sidebar to view your real-time GSAP-animated analytics.
-- Verify connectivity: Check the top right of the Dashboard for a green badge saying **✅ Backend: Online**. 
-- Your study behavior is now being scored locally by the 21-feature XGBoost model, and session snapshots are syncing to the cloud backend every 60 seconds (with offline fallback capability)!
+Step 1: Download the Code
 
+Clone this repository to your local machine using Git.
+(Alternatively, you can click on the Code button and select Download ZIP, then extract it).
+
+Step 2: Open Chrome Extensions Page
+
+Open Google Chrome.
+In the URL bar, type the following and hit Enter:
+text
+chrome://extensions/
+Step 3: Enable Developer Mode
+
+Look at the top-right corner of the Extensions page.
+Toggle the Developer mode switch to ON.
+Step 4: Load the Extension
+
+Click on the Load unpacked button that appears in the top-left corner.
+A file browser window will open. Navigate to the folder where you cloned/extracted this project.
+Select the extension folder and click "Select Folder".
+Step 5: You're All Set! 🎉
+
+The StudyGuard extension should now appear in your list of installed extensions.
+Pin the extension to your Chrome toolbar for easy access.
+Click on the extension icon to sign in and start using it right away!
 ---
 
 ## 👥 Detailed Responsibilities
